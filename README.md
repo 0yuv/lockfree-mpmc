@@ -1,7 +1,6 @@
 # lockfree-mpmc
 
-Bounded lock-free queues in C++20 — SPSC ring buffer and a Vyukov MPMC queue —
-with the memory ordering justified per field, ThreadSanitizer-clean, and
+Bounded lock-free queues in C++20, SPSC ring buffer and a Vyukov MPMC queue, with the memory ordering justified per field, ThreadSanitizer-clean, and
 benchmarked against a mutex under increasing contention.
 
 ## Results
@@ -27,19 +26,19 @@ the win disappears.
 
 ## Verification
 
-- `make test` — 5 tests: FIFO order, full/empty boundaries, ring wraparound over
+- `make test`, 5 tests: FIFO order, full/empty boundaries, ring wraparound over
   1,000 laps, MPMC through capacity 2, and a 200,000-item 4-producer/4-consumer
   stress run.
-- `make tsan` — **zero data races** under ThreadSanitizer. (TSAN needs ASLR off on
+- `make tsan`, **zero data races** under ThreadSanitizer. (TSAN needs ASLR off on
   this kernel; the Makefile runs it under `setarch -R` automatically.)
 
 ## What is in the code
 
-- `lf::SpscQueue<T>` — two indices, each on its own cache line; producer caches
+- `lf::SpscQueue<T>`, two indices, each on its own cache line; producer caches
   the consumer index so it hits ~50 M ops/s.
-- `lf::MpmcQueue<T>` — Vyukov's algorithm: per-cell sequence numbers replace the
+- `lf::MpmcQueue<T>`, Vyukov's algorithm: per-cell sequence numbers replace the
   lock, so multiple threads claim unique slots with one atomic counter.
-- `bench/bench.cpp` — throughput vs a mutex-deque baseline, plus SPSC latency
+- `bench/bench.cpp`, throughput vs a mutex-deque baseline, plus SPSC latency
   percentiles.
 
 ## Reproduce
@@ -56,6 +55,27 @@ Vyukov's bounded MPMC queue is well known, as is the SPSC ring. This is not a ne
 algorithm. The contribution is a carefully documented, TSAN-verified, honestly
 benchmarked implementation that shows the contention cliff rather than the best
 case.
+
+## Why this matters, in plain terms
+
+When several parts of a program pass data to each other, the usual approach is a
+lock: one side holds it while the other waits. Locks are simple but they can stall
+everything.
+
+A lock free queue avoids that. Instead of a lock, threads coordinate with small
+atomic operations, so nothing has to wait its turn. This project implements two
+versions, including the standard multi thread algorithm, and proves it with a tool
+that detects threading bugs.
+
+The measurement is the interesting part. With one producer and one consumer it is
+about five times faster than a lock. With four of each it is only about 1.3 times
+faster, because every thread now fights over the same two small counters. The win
+shrinks as contention grows. Lock free code is not automatically fast, and this
+shows exactly where the advantage evaporates.
+
+What it does not do: it does not scale to very high thread counts without a
+different design, and it is compared against a simple lock, not the strongest
+possible one.
 
 ## Limits
 
