@@ -3,6 +3,8 @@
 Bounded lock-free queues in C++20, SPSC ring buffer and a Vyukov MPMC queue, with the memory ordering justified per field, ThreadSanitizer-clean, and
 benchmarked against a mutex under increasing contention.
 
+5x faster than a mutex at one producer and consumer, collapsing to 1.3x at four and four.
+
 ## Results
 
 AMD Ryzen 3 7320U (8 logical cores), `-O3`, two runs.
@@ -49,38 +51,29 @@ make tsan     # data-race check (setarch -R)
 make bench    # throughput + latency
 ```
 
-## Prior art and what is not new
+## Related work
 
-Vyukov's bounded MPMC queue is well known, as is the SPSC ring. This is not a new
-algorithm. The contribution is a carefully documented, TSAN-verified, honestly
-benchmarked implementation that shows the contention cliff rather than the best
-case.
+Vyukov's bounded MPMC queue and the single-producer single-consumer ring are well
+known (Vyukov 2010). The contribution is a documented, TSAN-verified implementation
+and a benchmark that reports the contention cliff rather than the best case.
 
-## Why this matters, in plain terms
+## Where the lock-free advantage ends
 
-When several parts of a program pass data to each other, the usual approach is a
-lock: one side holds it while the other waits. Locks are simple but they can stall
-everything.
+When parts of a program pass data to each other, the usual approach is a lock: one side
+holds it while the other waits. Locks are simple and they stall everything.
 
-A lock free queue avoids that. Instead of a lock, threads coordinate with small
-atomic operations, so nothing has to wait its turn. This project implements two
-versions, including the standard multi thread algorithm, and proves it with a tool
-that detects threading bugs.
+A lock-free queue avoids that. Threads coordinate with small atomic operations, so
+nothing waits its turn. This implements two versions, including the standard
+multi-thread algorithm, and proves them with a data-race detector.
 
-The measurement is the interesting part. With one producer and one consumer it is
-about five times faster than a lock. With four of each it is only about 1.3 times
-faster, because every thread now fights over the same two small counters. The win
-shrinks as contention grows. Lock free code is not automatically fast, and this
-shows exactly where the advantage evaporates.
+The measurement is the result. With one producer and one consumer it is about **5x
+faster than a lock**. With four of each it is only about **1.3x**, because every thread
+now fights over the same two small counters. The win shrinks as contention grows.
+Lock-free is not automatically fast, and this pins exactly where the advantage
+evaporates.
 
-What it does not do: it does not scale to very high thread counts without a
-different design, and it is compared against a simple lock, not the strongest
-possible one.
+## Scope
 
-## Limits
-
-- Bounded only (fixed capacity, power of two).
-- No per-thread sharding, so contention caps scaling at high thread counts.
-- Mutex baseline is a `std::deque`; a ring-buffer mutex would be a stronger
-  comparison and is future work.
-- One CPU; not a portability claim.
+Bounded only (fixed capacity, power of two). No per-thread sharding, so contention caps
+scaling at high thread counts. The mutex baseline is a `std::deque`; a ring-buffer mutex
+is a stronger comparison and future work. One CPU, not a portability claim.
